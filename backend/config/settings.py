@@ -1,5 +1,8 @@
 import os
+from datetime import timedelta
 from pathlib import Path
+
+import dj_database_url
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -46,25 +49,34 @@ TEMPLATES = [{
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-db_name = os.getenv("DB_NAME", "bike_auction")
-db_user = os.getenv("DB_USER", "bike_user")
-db_password = os.getenv("DB_PASSWORD", "change-me")
-db_host = os.getenv("DB_HOST", "127.0.0.1")
-db_port = os.getenv("DB_PORT", "5432")
-DATABASES = {"default": {
-    "ENGINE": "django.db.backends.postgresql",
-    "NAME": db_name, "USER": db_user, "PASSWORD": db_password,
-    "HOST": db_host, "PORT": db_port,
-    "CONN_MAX_AGE": 0,
-    "OPTIONS": (
-    {"sslmode": os.getenv("DB_SSLMODE")}
-    if os.getenv("DB_SSLMODE")
-    else {}
-),
-}}
-if os.getenv("DATABASE_URL"):
-    # DATABASE_URL parsing intentionally omitted; configure DB_* variables or add dj-database-url.
-    pass
+# Prefer the standard DATABASE_URL supplied by hosted PostgreSQL providers.
+# Keep DB_* variables supported for local development and existing deployments.
+database_url = os.getenv("DATABASE_URL")
+connection_max_age = int(os.getenv("DB_CONN_MAX_AGE", "0"))
+if database_url:
+    DATABASES = {
+        "default": dj_database_url.parse(
+            database_url,
+            conn_max_age=connection_max_age,
+        )
+    }
+    if os.getenv("DB_SSLMODE"):
+        DATABASES["default"].setdefault("OPTIONS", {})["sslmode"] = os.environ["DB_SSLMODE"]
+else:
+    DATABASES = {"default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("DB_NAME", "bike_auction"),
+        "USER": os.getenv("DB_USER", "bike_user"),
+        "PASSWORD": os.getenv("DB_PASSWORD", ""),
+        "HOST": os.getenv("DB_HOST", "127.0.0.1"),
+        "PORT": os.getenv("DB_PORT", "5432"),
+        "CONN_MAX_AGE": connection_max_age,
+        "OPTIONS": (
+            {"sslmode": os.getenv("DB_SSLMODE")}
+            if os.getenv("DB_SSLMODE")
+            else {}
+        ),
+    }}
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -93,7 +105,6 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_THROTTLE_RATES": {"anon": "1000/hour", "user": "2000/hour"},
 }
-from datetime import timedelta
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=20),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
